@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Company CRUD Project - Upgrade</title>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; margin: 40px; background-color: #f8f9fa; color: #333; }
+        .container { max-width: 1000px; margin: auto; }
+        form { background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); margin-bottom: 30px; }
+        table { width: 100%; border-collapse: collapse; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #edf2f7; }
+        th { background-color: #4a5568; color: white; font-weight: 600; }
+        input, select, button { padding: 10px; margin-top: 5px; margin-bottom: 15px; width: 100%; box-sizing: border-box; border: 1px solid #cbd5e0; border-radius: 4px; }
+        button { background-color: #3182ce; color: white; border: none; font-weight: bold; cursor: pointer; transition: background 0.2s; }
+        button:hover { background-color: #2b6cb0; }
+        .btn-danger { background-color: #e53e3e; }
+        .btn-danger:hover { background-color: #c53030; }
+        .btn-warning { background-color: #dd6b20; }
+        .btn-warning:hover { background-color: #c05621; }
+        .action-btns button { width: auto; margin: 0 2px; padding: 6px 12px; }
+        
+        /* สไตล์เพิ่มเติมสำหรับโซน ค้นหา และ กรองข้อมูล */
+        .search-filter-box { background: #edf2f7; padding: 15px; border-radius: 8px; margin-bottom: 15px; display: flex; gap: 15px; }
+        .search-filter-box div { flex: 1; }
+        .search-filter-box label { font-size: 14px; font-weight: bold; color: #4a5568; }
+        .search-filter-box input, .search-filter-box select { margin-bottom: 0; background: white; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>🏢 ระบบจัดการข้อมูลบริษัท (CRUD Mini Project)</h2>
+        <hr>
+
+        <form id="companyForm">
+            <h3 id="formTitle">เพิ่มข้อมูลบริษัทใหม่</h3>
+            <input type="hidden" id="isEdit" value="false">
+            
+            <label>รหัสบริษัท (6 หลัก):</label>
+            <input type="text" id="companyId" maxlength="6" required placeholder="เช่น C00001">
+
+            <label>ชื่อบริษัท:</label>
+            <input type="text" id="companyName" required placeholder="ชื่อบริษัท">
+
+            <label>จำนวนพนักงาน (คน):</label>
+            <input type="number" id="headcount" required placeholder="เช่น 25">
+
+            <label>ประเภทธุรกิจ:</label>
+            <select id="typeId" required>
+                <option value="1">ธุรกิจการผลิต</option>
+                <option value="2">ธุรกิจการค้า</option>
+                <option value="3">ธุรกิจบริการ</option>
+            </select>
+
+            <button type="submit" id="submitBtn">บันทึกข้อมูล</button>
+            <button type="button" id="cancelBtn" style="background-color:#718096; display:none;">ยกเลิกการแก้ไข</button>
+        </form>
+
+        <h3>รายการบริษัททั้งหมด</h3>
+        <div class="search-filter-box">
+            <div>
+                <label>🔍 ค้นหา (รหัส หรือ ชื่อบริษัท):</label>
+                <input type="text" id="searchInp" oninput="filterTable()" placeholder="พิมพ์เพื่อค้นหา...">
+            </div>
+            <div>
+                <label>📁 กรองตามประเภทธุรกิจ:</label>
+                <select id="filterType" onchange="filterTable()">
+                    <option value="ALL">ทั้งหมด</option>
+                    <option value="ธุรกิจการผลิต">ธุรกิจการผลิต</option>
+                    <option value="ธุรกิจการค้า">ธุรกิจการค้า</option>
+                    <option value="ธุรกิจบริการ">ธุรกิจบริการ</option>
+                </select>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>รหัสบริษัท</th>
+                    <th>ชื่อบริษัท</th>
+                    <th>จำนวนพนักงาน</th>
+                    <th>ประเภทธุรกิจ</th>
+                    <th>การจัดการ</th>
+                </tr>
+            </thead>
+            <tbody id="companyTableBody">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        const API_URL = "http://127.0.0.1:8000/api/companies";
+
+        // ฟังก์ชันตั้งค่าสำหรับทำ Toast Notification (แจ้งเตือนมุมจอ)
+        const Toast = Swal.mixin({
+            toast: true,
+            position: "top-end",
+            showConfirmButton: false,
+            timer: 2000,
+            timerProgressBar: true,
+            didOpen: (toast) => {
+                toast.onmouseenter = Swal.stopTimer;
+                toast.onmouseleave = Swal.resumeTimer;
+            }
+        });
+
+        // [READ] ดึงข้อมูลจากหลังบ้านมาโชว์ในตาราง
+        async function loadCompanies() {    
+            const response = await fetch(API_URL);
+            const data = await response.json();
+            const tbody = document.getElementById("companyTableBody");
+            tbody.innerHTML = "";
+            
+            data.forEach(item => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td><strong>${item.id}</strong></td>
+                        <td class="comp-name">${item.name}</td>
+                        <td>${item.headcount.toLocaleString()} คน</td>
+                        <td class="comp-type">${item.type_name}</td>
+                        <td class="action-btns">
+                            <button class="btn-warning" onclick="setupEdit('${item.id}', '${item.name}', ${item.headcount}, '${item.type_name}')">แก้ไข</button>
+                            <button class="btn-danger" onclick="deleteCompany('${item.id}')">ลบ</button>
+                        </td>
+                    </tr>
+                `;
+            });
+            // เมื่อโหลดข้อมูลใหม่เสร็จ ให้รันฟังก์ชันกรองข้อมูลซ้ำอีกรอบเพื่ออัปเดตหน้าจอให้ตรงตามฟิลเตอร์ปัจจุบัน
+            filterTable();
+        }
+
+        // 🔍 [SEARCH & FILTER] ฟังก์ชันสำหรับค้นหาและกรองข้อมูลแบบ Real-time บนหน้าเว็บ
+        function filterTable() {
+            const searchText = document.getElementById("searchInp").value.toLowerCase();
+            const filterValue = document.getElementById("filterType").value;
+            const rows = document.querySelectorAll("#companyTableBody tr");
+
+            rows.forEach(row => {
+                const id = row.cells[0].innerText.toLowerCase();
+                const name = row.querySelector(".comp-name").innerText.toLowerCase();
+                const type = row.querySelector(".comp-type").innerText;
+
+                // ตรวจสอบเงื่อนไขการค้นหา (ค้นหาจาก ID หรือ ชื่อบริษัท)
+                const matchesSearch = id.includes(searchText) || name.includes(searchText);
+                // ตรวจสอบเงื่อนไขตัวกรองประเภทธุรกิจ
+                const matchesFilter = (filterValue === "ALL") || (type === filterValue);
+
+                // ถ้าตรงตามเงื่อนไขทั้งคู่ให้แสดงแถวตาราง ถ้าไม่ตรงให้ซ่อนไว้
+                if (matchesSearch && matchesFilter) {
+                    row.style.display = "";
+                } else {
+                    row.style.display = "none";
+                }
+            });
+        }
+
+        // [CREATE & UPDATE] ส่งข้อมูลเมื่อกดปุ่มบันทึก
+        document.getElementById("companyForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const id = document.getElementById("companyId").value;
+            const name = document.getElementById("companyName").value;
+            const headcount = parseInt(document.getElementById("headcount").value);
+            const type_id = parseInt(document.getElementById("typeId").value);
+            const isEdit = document.getElementById("isEdit").value === "true";
+
+            const companyData = { id, name, headcount, type_id };
+            let method = isEdit ? "PUT" : "POST";
+            let url = isEdit ? `${API_URL}/${id}` : API_URL;
+
+            const response = await fetch(url, {
+                method: method,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(companyData)
+            });
+
+            if (response.ok) {
+                // เรียกใช้ Toast แจ้งเตือนแทนกล่อง alert แบบเก่า
+                Toast.fire({
+                    icon: "success",
+                    title: isEdit ? "อัปเดตข้อมูลสำเร็จ!" : "เพิ่มข้อมูลสำเร็จ!"
+                });
+                clearForm();
+                loadCompanies();
+            } else {
+                const err = await response.json();
+                Swal.fire({ icon: "error", title: "ล้มเหลว", text: err.detail });
+            }
+        });
+
+        // ดึงข้อมูลแถวในตารางขึ้นไปเตรียมอัปเดตบนฟอร์ม
+        function setupEdit(id, name, headcount, typeName) {
+            document.getElementById("formTitle").innerText = "แก้ไขข้อมูลบริษัท: " + id;
+            document.getElementById("companyId").value = id;
+            document.getElementById("companyId").disabled = true;
+            document.getElementById("companyName").value = name;
+            document.getElementById("headcount").value = headcount;
+            
+            const select = document.getElementById("typeId");
+            if (typeName === "ธุรกิจการผลิต") select.value = "1";
+            else if (typeName === "ธุรกิจการค้า") select.value = "2";
+            else if (typeName === "ธุรกิจบริการ") select.value = "3";
+
+            document.getElementById("isEdit").value = "true";
+            document.getElementById("submitBtn").innerText = "อัปเดตข้อมูล";
+            document.getElementById("cancelBtn").style.display = "block";
+            
+            // ยิงแจ้งเตือนแบบเบาๆ บอกผู้ใช้ว่ากำลังอยู่ในโหมดแก้ไข
+            Toast.fire({ icon: "info", title: "โหลดข้อมูลบริษัทเพื่อเตรียมแก้ไข" });
+        }
+
+        // [DELETE] สั่งลบข้อมูล
+        async function deleteCompany(id) {
+            // ใช้หน้าต่างยืนยันการลบที่สวยงามของ SweetAlert2 แทน confirm() ซื่อๆ ของ Browser
+            Swal.fire({
+                title: "ยืนยันการลบ?",
+                text: `คุณต้องการลบบริษัทรหัส ${id} ใช่หรือไม่?`,
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonColor: "#d33",
+                cancelButtonColor: "#3085d6",
+                confirmButtonText: "ใช่, ลบเลย!",
+                cancelButtonText: "ยกเลิก"
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    const response = await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+                    if (response.ok) {
+                        Toast.fire({ icon: "success", title: "ลบข้อมูลสำเร็จ!" });
+                        loadCompanies();
+                    }
+                }
+            });
+        }
+
+        // ล้างค่าบนฟอร์มให้กลับมาเป็นโหมดเพิ่มข้อมูลปกติ
+        function clearForm() {
+            document.getElementById("formTitle").innerText = "เพิ่มข้อมูลบริษัทใหม่";
+            document.getElementById("companyId").value = "";
+            document.getElementById("companyId").disabled = false;
+            document.getElementById("companyName").value = "";
+            document.getElementById("headcount").value = "";
+            document.getElementById("typeId").value = "1";
+            document.getElementById("isEdit").value = "false";
+            document.getElementById("submitBtn").innerText = "บันทึกข้อมูล";
+            document.getElementById("cancelBtn").style.display = "none";
+        }
+
+        document.getElementById("cancelBtn").addEventListener("click", clearForm);
+
+        // รันแสดงผลครั้งแรกทันทีที่เปิดหน้าเว็บ
+        loadCompanies();
+    </script>
+</body>
+</html>
